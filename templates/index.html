@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Evaluación Académica</title>
+  <style>
+    :root { --navy:#17324d; --blue:#2563eb; --pale:#eef4fb; --ink:#243447; --muted:#64748b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Arial, sans-serif; background:#f4f7fb; color:var(--ink); }
+    header { background:linear-gradient(120deg,#17324d,#2563eb); color:white; padding:30px 20px; text-align:center; }
+    header h1 { margin:0 0 8px; font-size:clamp(24px,4vw,34px); }
+    header p { margin:0; opacity:.9; }
+    main { width:min(1100px,94%); margin:26px auto 50px; }
+    .panel { background:white; border-radius:14px; padding:24px; margin-bottom:22px; box-shadow:0 5px 20px #17324d12; }
+    h2 { margin:0 0 18px; color:var(--navy); font-size:21px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+    label { display:block; font-weight:600; font-size:14px; margin-bottom:7px; }
+    input { width:100%; padding:12px; border:1px solid #cbd5e1; border-radius:8px; font-size:15px; }
+    input:focus { outline:2px solid #bfdbfe; border-color:var(--blue); }
+    .full { grid-column:1/-1; }
+    .hint { color:var(--muted); font-size:13px; margin:6px 0 0; }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+    button { border:0; border-radius:8px; padding:12px 18px; font-weight:700; font-size:14px; cursor:pointer; }
+    .primary { background:var(--blue); color:white; }
+    .secondary { background:#e8eef6; color:var(--navy); }
+    button:hover { filter:brightness(.96); }
+    #mensaje { margin-top:15px; padding:12px; border-radius:8px; display:none; line-height:1.45; }
+    #mensaje.error { display:block; color:#991b1b; background:#fee2e2; }
+    #mensaje.success { display:block; color:#166534; background:#dcfce7; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:850px; font-size:13px; }
+    th,td { padding:12px 10px; border-bottom:1px solid #e2e8f0; text-align:left; }
+    th { background:var(--pale); color:var(--navy); }
+    .status { display:inline-block; padding:5px 9px; border-radius:20px; font-weight:700; }
+    .approved { background:#dcfce7; color:#166534; }
+    .failed { background:#fee2e2; color:#991b1b; }
+    .summary { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+    .metric { background:var(--pale); padding:17px; border-radius:10px; }
+    .metric span { display:block; color:var(--muted); font-size:13px; }
+    .metric strong { display:block; color:var(--navy); font-size:27px; margin-top:6px; }
+    .empty { color:var(--muted); text-align:center; padding:22px; }
+    footer { text-align:center; color:var(--muted); font-size:13px; padding:10px 20px 28px; }
+    @media(max-width:650px) { .grid,.summary { grid-template-columns:1fr; } .panel { padding:18px; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Sistema de Evaluación Académica</h1>
+  <p>Registro y cálculo de resultados de los estudiantes</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Registrar estudiante</h2>
+    <form id="formulario">
+      <div class="grid">
+        <div class="full">
+          <label for="nombre">Nombre y apellido</label>
+          <input id="nombre" name="nombre" type="text" placeholder="Ej. María López" required>
+        </div>
+        <div>
+          <label for="medio">Nota de medio ciclo (0 a 10)</label>
+          <input id="medio" type="number" min="0" max="10" step="0.01" required>
+        </div>
+        <div>
+          <label for="fin">Nota de fin de ciclo (0 a 10)</label>
+          <input id="fin" type="number" min="0" max="10" step="0.01" required>
+        </div>
+        <div>
+          <label for="asistencia">Puntaje de asistencia (0 a 100)</label>
+          <input id="asistencia" type="number" min="0" max="100" step="0.01" required>
+        </div>
+        <div id="recuperacionBox" hidden>
+          <label for="recuperacion">Nota de recuperación (0 a 10)</label>
+          <input id="recuperacion" type="number" min="0" max="10" step="0.01">
+          <p class="hint">Se solicita cuando la asistencia es al menos 75 y el promedio está entre 4 y menos de 7.</p>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" type="submit">Evaluar y agregar estudiante</button>
+        <button class="secondary" type="button" id="limpiar">Limpiar formulario</button>
+      </div>
+      <div id="mensaje" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Resultados de los estudiantes</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>#</th><th>Estudiante</th><th>Medio ciclo</th><th>Fin de ciclo</th>
+          <th>Asistencia</th><th>Promedio</th><th>Recuperación</th><th>Prom. recuperación</th><th>Estado</th>
+        </tr></thead>
+        <tbody id="resultados"><tr><td colspan="9" class="empty">Todavía no se han ingresado estudiantes.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Resumen final</h2>
+    <div class="summary">
+      <div class="metric"><span>Total de estudiantes ingresados</span><strong id="total">0</strong></div>
+      <div class="metric"><span>Total de estudiantes aprobados</span><strong id="aprobados">0</strong></div>
+      <div class="metric"><span>Total de estudiantes reprobados</span><strong id="reprobados">0</strong></div>
+    </div>
+    <p id="final" class="hint">El resumen se actualizará al registrar estudiantes.</p>
+  </section>
+</main>
+<footer>Proceso de evaluación académica</footer>
+
+<script>
+  const form = document.getElementById('formulario');
+  const asistenciaInput = document.getElementById('asistencia');
+  const medioInput = document.getElementById('medio');
+  const finInput = document.getElementById('fin');
+  const recBox = document.getElementById('recuperacionBox');
+  const recInput = document.getElementById('recuperacion');
+  const mensaje = document.getElementById('mensaje');
+  const estudiantes = [];
+
+  function necesitaRecuperacion() {
+    const a = Number(asistenciaInput.value);
+    const m = Number(medioInput.value);
+    const f = Number(finInput.value);
+    const valido = asistenciaInput.value !== '' && medioInput.value !== '' && finInput.value !== '';
+    const promedio = (m + f) / 2;
+    const necesita = valido && a >= 75 && promedio >= 4 && promedio < 7;
+    recBox.hidden = !necesita;
+    recInput.required = necesita;
+  }
+  [asistenciaInput, medioInput, finInput].forEach(el => el.addEventListener('input', necesitaRecuperacion));
+
+  function mostrarMensaje(texto, tipo) {
+    mensaje.textContent = texto;
+    mensaje.className = tipo;
+  }
+  function celda(texto) {
+    const td = document.createElement('td');
+    td.textContent = texto;
+    return td;
+  }
+  function actualizarTabla() {
+    const tbody = document.getElementById('resultados');
+    tbody.replaceChildren();
+    if (!estudiantes.length) {
+      const tr = document.createElement('tr'), td = celda('Todavía no se han ingresado estudiantes.');
+      td.colSpan = 9; td.className = 'empty'; tr.append(td); tbody.append(tr);
+    } else {
+      estudiantes.forEach((e, i) => {
+        const tr = document.createElement('tr');
+        [i + 1, e.nombre, e.medio_ciclo, e.fin_ciclo, e.asistencia + '%',
+         e.promedio, e.recuperacion === null ? '—' : e.recuperacion,
+         e.promedio_recuperacion, e.estado].forEach(v => tr.append(celda(v)));
+        tr.lastChild.innerHTML = '';
+        const badge = document.createElement('span');
+        badge.className = 'status ' + (e.estado === 'Aprobado' ? 'approved' : 'failed');
+        badge.textContent = e.estado;
+        tr.lastChild.append(badge);
+        tbody.append(tr);
+      });
+    }
+    const aprobados = estudiantes.filter(e => e.estado === 'Aprobado').length;
+    document.getElementById('total').textContent = estudiantes.length;
+    document.getElementById('aprobados').textContent = aprobados;
+    document.getElementById('reprobados').textContent = estudiantes.length - aprobados;
+    document.getElementById('final').textContent = estudiantes.length
+      ? 'El proceso de evaluación académica ha finalizado para los estudiantes registrados.'
+      : 'El resumen se actualizará al registrar estudiantes.';
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const payload = {
+      nombre: document.getElementById('nombre').value,
+      medio_ciclo: medioInput.value,
+      fin_ciclo: finInput.value,
+      asistencia: asistenciaInput.value,
+      recuperacion: recBox.hidden ? null : recInput.value
+    };
+    try {
+      const response = await fetch('/evaluar', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No fue posible evaluar al estudiante.');
+      estudiantes.push(data);
+      actualizarTabla();
+      mostrarMensaje(data.resultado, 'success');
+      form.reset();
+      recBox.hidden = true;
+      recInput.required = false;
+    } catch (error) {
+      mostrarMensaje(error.message, 'error');
+    }
+  });
+
+  document.getElementById('limpiar').addEventListener('click', () => {
+    form.reset(); recBox.hidden = true; recInput.required = false;
+    mensaje.className = ''; mensaje.textContent = '';
+  });
+</script>
+</body>
+</html>
